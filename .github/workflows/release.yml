@@ -40,6 +40,7 @@ jobs:
           npm install
           npm run build
           npm run test:js
+          npm pack
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
@@ -49,6 +50,7 @@ jobs:
             dist/blood-zstd.wasm
             dist/blood-zstd.js
             dist/blood-zstd.d.ts
+            blood-zstd-wasm-*.tgz
 
       - name: Publish to npm (if NPM_TOKEN is configured)
         env:
