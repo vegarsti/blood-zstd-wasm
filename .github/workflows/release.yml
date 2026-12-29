@@ -1,0 +1,61 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    env:
+      BLOOD_VERSION: "0.0.25"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install clang, lld, and wasm-ld
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang lld
+
+      - name: Install Blood
+        run: |
+          curl -fsSL https://blood-lang.org/install.sh | BLOOD_VERSION="$BLOOD_VERSION" sh
+          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: "https://registry.npmjs.org"
+
+      - name: Verify and build
+        run: |
+          blood load .
+          blood check
+          blood lint
+          blood test
+          npm install
+          npm run build
+          npm run test:js
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            dist/blood-zstd.wasm
+            dist/blood-zstd.js
+            dist/blood-zstd.d.ts
+
+      - name: Publish to npm (if NPM_TOKEN is configured)
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          if [ -n "$NODE_AUTH_TOKEN" ]; then
+            npm publish --access public
+          else
+            echo "NPM_TOKEN not configured; skipping npm publish."
+          fi

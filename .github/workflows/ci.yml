@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test-and-build:
+    runs-on: ubuntu-24.04
+    env:
+      BLOOD_VERSION: "0.0.25"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install clang, lld, and wasm-ld
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang lld
+
+      - name: Install Blood
+        run: |
+          curl -fsSL https://blood-lang.org/install.sh | BLOOD_VERSION="$BLOOD_VERSION" sh
+          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Check, lint, and test Blood
+        run: |
+          blood load .
+          blood check
+          blood lint
+          blood test
+
+      - name: Build WASM & TypeScript and run JS tests
+        run: |
+          npm install
+          npm run build
+          npm run test:js
+          ls -lh dist/blood-zstd.wasm dist/blood-zstd.js dist/blood-zstd.d.ts

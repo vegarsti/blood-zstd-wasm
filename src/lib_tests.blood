@@ -1,0 +1,81 @@
+namespace blood_zstd;
+
+test "version returns 1" {
+    assert bz_version() == 1u32
+}
+
+test "round-trip empty payload" {
+    let comp: Vec<u8> = Vec.filled<u8>(64, 0u8)
+    let cn = compress_into_slice([], mut comp.items.slice_mut(0, 64))
+    assert cn > 0
+    let cslice = comp.view_of()[0..cn.to_u64()]
+    assert content_size(cslice) == 0
+    let out: Vec<u8> = []
+    let n = decompress_into_slice(cslice, mut out.items.slice_mut(0, 0))
+    assert n == 0
+}
+
+test "round-trip repetitive columnar-like bytes" {
+    let payload: Vec<u8> = Vec.with_capacity<u8>(4096)
+    for i in 0..4096u64 {
+        payload.push(((i * 7 + (i / 16)) % 251).to_u8())
+    }
+    let comp: Vec<u8> = Vec.filled<u8>(8192, 0u8)
+    let cn = compress_into_slice(payload.view_of(), mut comp.items.slice_mut(0, 8192))
+    assert cn > 0 && cn < 4096
+    let cslice = comp.view_of()[0..cn.to_u64()]
+    assert content_size(cslice) == 4096
+
+    let out: Vec<u8> = Vec.filled<u8>(4096, 0u8)
+    let n = decompress_into_slice(cslice, mut out.items.slice_mut(0, 4096))
+    assert n == 4096
+    assert out == payload
+}
+
+test "rejects too-small output buffer with ERR_TOO_LARGE" {
+    let payload: Vec<u8> = Vec.filled<u8>(256, 65u8)
+    let compressed: Vec<u8> = std.compress.zstd.compress(payload.view_of())
+    let out: Vec<u8> = Vec.filled<u8>(64, 0u8)
+    assert decompress_into_slice(compressed.view_of(), mut out.items.slice_mut(0, 64)) == ERR_TOO_LARGE
+
+    let tiny_comp: Vec<u8> = Vec.filled<u8>(4, 0u8)
+    assert compress_into_slice(payload.view_of(), mut tiny_comp.items.slice_mut(0, 4)) == ERR_TOO_LARGE
+}
+
+test "rejects garbage input with ERR_INVALID" {
+    let garbage: Vec<u8> = [0x01u8, 0x02u8, 0x03u8, 0x04u8, 0x05u8]
+    assert content_size(garbage.view_of()) == CONTENT_SIZE_INVALID
+    let out: Vec<u8> = Vec.filled<u8>(32, 0u8)
+    assert decompress_into_slice(garbage.view_of(), mut out.items.slice_mut(0, 32)) == ERR_INVALID
+    assert decompress_with_dict_into_slice(garbage.view_of(), garbage.view_of(), mut out.items.slice_mut(0, 32)) == ERR_INVALID
+}
+
+test "raw-content dictionary decompress handles standard frames cleanly" {
+    let raw_dict = std.bytes.of_str("common-prefix-organization-session-model-provider-")
+    let payload = std.bytes.of_str("common-prefix-organization-session-model-provider-1234567890")
+    let compressed = std.compress.zstd.compress(payload.view_of())
+    let out: Vec<u8> = Vec.filled<u8>(payload.len(), 0u8)
+    let n = decompress_with_dict_into_slice(
+        compressed.view_of(),
+        raw_dict.view_of(),
+        mut out.items.slice_mut(0, payload.len()),
+    )
+    assert n == payload.len().to_i32()
+    assert out == payload
+}
+
+test "property: compress then decompress round-trips arbitrary payloads" (seed: u64, mut random: std.Tape) {
+    let len: u64 = random.pick(2048)
+    let payload: Vec<u8> = Vec.with_capacity<u8>(len)
+    for _ in 0..len {
+        payload.push(random.pick(256).to_u8())
+    }
+    let compressed: Vec<u8> = std.compress.zstd.compress(payload.view_of())
+    let declared = content_size(compressed.view_of())
+    assert declared == len.to_i64()
+
+    let out: Vec<u8> = Vec.filled<u8>(len, 0u8)
+    let n = decompress_into_slice(compressed.view_of(), mut out.items.slice_mut(0, len))
+    assert n == len.to_i32()
+    assert out == payload
+}

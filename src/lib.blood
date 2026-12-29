@@ -1,0 +1,158 @@
+namespace blood_zstd;
+
+// Standalone Zstd compression & decompression kernel written in Blood.
+//
+// Compiles to a freestanding `wasm32-unknown-unknown` cdylib with SIMD128 and
+// zero host imports so browsers, Cloudflare Workers, and Node/Bun runtimes can
+// share a single small WebAssembly binary (including trained-dictionary Zstd).
+
+/// Maximum decompressed or compressed buffer size accepted by the kernel (128 MiB).
+pub const MAX_BUFFER_BYTES: u64 = 134_217_728
+
+/// Return codes for `bz_*_into` (negative values are errors).
+pub const ERR_INVALID: i32 = -1
+pub const ERR_TOO_LARGE: i32 = -2
+
+/// Return codes for `bz_content_size`.
+pub const CONTENT_SIZE_UNKNOWN: i64 = -1
+pub const CONTENT_SIZE_INVALID: i64 = -2
+
+/// Inspects a Zstd frame header and returns its declared content size,
+/// `CONTENT_SIZE_UNKNOWN` (-1) when the frame omits content size, or
+/// `CONTENT_SIZE_INVALID` (-2) when the header is malformed or exceeds limits.
+pub fn content_size(input: [u8]) -> i64 {
+    let info = std.compress.zstd.inspect_frame_header(input) catch {
+        err => {
+            match err {
+                .BadMagic
+                | .Corrupt
+                | .OutputTooLarge
+                | .UnsupportedDict
+                | .DictMismatch
+                | .WindowTooLarge
+                | .ChecksumMismatch
+                | .Truncated => return CONTENT_SIZE_INVALID
+            }
+        }
+    }
+    match info.content_size {
+        .Some(n) => {
+            if n > MAX_BUFFER_BYTES {
+                CONTENT_SIZE_INVALID
+            } else {
+                n.to_i64()
+            }
+        }
+        .None => CONTENT_SIZE_UNKNOWN
+    }
+}
+
+/// Decompresses a Zstd frame into `out`, returning the number of bytes written
+/// or a negative error code (`ERR_TOO_LARGE` when `out` is smaller than the
+/// decoded payload, `ERR_INVALID` on malformed input).
+pub fn decompress_into_slice(input: [u8], mut out: [u8]) -> i32 {
+    let cap: u64 = out.len()
+    if cap > MAX_BUFFER_BYTES {
+        return ERR_TOO_LARGE
+    }
+    let decoded: Vec<u8> = Vec.with_capacity<u8>(cap)
+    let n: u64 = std.compress.zstd.decompress_into(input, cap, mut decoded) catch {
+        err => {
+            match err {
+                .OutputTooLarge => return ERR_TOO_LARGE
+                _ => return ERR_INVALID
+            }
+        }
+    }
+    if n > cap {
+        return ERR_TOO_LARGE
+    }
+    let src: [u8] = decoded.view_of()
+    for i in 0..n {
+        out[i] = src[i]
+    }
+    n.to_i32()
+}
+
+/// Decompresses a Zstd frame using a formatted or raw-content Zstd dictionary.
+pub fn decompress_with_dict_into_slice(input: [u8], raw_dict: [u8], mut out: [u8]) -> i32 {
+    let cap: u64 = out.len()
+    if cap > MAX_BUFFER_BYTES {
+        return ERR_TOO_LARGE
+    }
+    let dict = std.compress.zstd.Dict.parse(raw_dict) catch {
+        err => {
+            match err {
+                .BadMagic
+                | .Corrupt
+                | .OutputTooLarge
+                | .UnsupportedDict
+                | .DictMismatch
+                | .WindowTooLarge
+                | .ChecksumMismatch
+                | .Truncated => std.compress.zstd.Dict.raw_content(raw_dict)
+            }
+        }
+    }
+    let decoded = std.compress.zstd.decompress_with_dict(input, dict, cap) catch {
+        err => {
+            match err {
+                .OutputTooLarge => return ERR_TOO_LARGE
+                _ => return ERR_INVALID
+            }
+        }
+    }
+    let n = decoded.len()
+    if n > cap {
+        return ERR_TOO_LARGE
+    }
+    let src: [u8] = decoded.view_of()
+    for i in 0..n {
+        out[i] = src[i]
+    }
+    n.to_i32()
+}
+
+/// Compresses `input` into a standard Zstd frame written to `out`.
+/// Returns the compressed byte count, or `ERR_TOO_LARGE` if `out` is too small.
+pub fn compress_into_slice(input: [u8], mut out: [u8]) -> i32 {
+    let cap: u64 = out.len()
+    if cap > MAX_BUFFER_BYTES || input.len() > MAX_BUFFER_BYTES {
+        return ERR_TOO_LARGE
+    }
+    let comp: Vec<u8> = std.compress.zstd.compress(input)
+    let n = comp.len()
+    if n > cap {
+        return ERR_TOO_LARGE
+    }
+    let src: [u8] = comp.view_of()
+    for i in 0..n {
+        out[i] = src[i]
+    }
+    n.to_i32()
+}
+
+@export("bz_version")
+pub fn bz_version() -> u32 {
+    1u32
+}
+
+@export("bz_content_size")
+pub fn bz_content_size(input: [u8]) -> i64 {
+    content_size(input)
+}
+
+@export("bz_decompress_into")
+pub fn bz_decompress_into(input: [u8], mut out: [u8]) -> i32 {
+    decompress_into_slice(input, mut out)
+}
+
+@export("bz_decompress_with_dict_into")
+pub fn bz_decompress_with_dict_into(input: [u8], raw_dict: [u8], mut out: [u8]) -> i32 {
+    decompress_with_dict_into_slice(input, raw_dict, mut out)
+}
+
+@export("bz_compress_into")
+pub fn bz_compress_into(input: [u8], mut out: [u8]) -> i32 {
+    compress_into_slice(input, mut out)
+}

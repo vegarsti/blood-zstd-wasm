@@ -1,0 +1,14 @@
+Package {
+    name: "blood_zstd"
+    version: "0.1.0"
+    caps: []
+    ffi: Ffi {
+        symbols: [
+            "bz_version",
+            "bz_content_size",
+            "bz_decompress_into",
+            "bz_decompress_with_dict_into",
+            "bz_compress_into",
+        ]
+    }
+}

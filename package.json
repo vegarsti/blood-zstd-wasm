@@ -1,0 +1,34 @@
+{
+  "name": "blood-zstd-wasm",
+  "version": "0.1.0",
+  "description": "Freestanding SIMD128 WebAssembly Zstd codec written in Blood, with zero host imports",
+  "license": "Apache-2.0",
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/vegarsti/blood-zstd-wasm.git"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/blood-zstd.d.ts",
+      "import": "./dist/blood-zstd.js"
+    },
+    "./wasm": "./dist/blood-zstd.wasm"
+  },
+  "files": [
+    "dist/",
+    "LICENSE",
+    "README.md"
+  ],
+  "scripts": {
+    "build:wasm": "mkdir -p dist && blood build blood_zstd --release --target wasm32-unknown-unknown --emit cdylib -o dist/blood-zstd.wasm",
+    "build:js": "tsc -p tsconfig.json",
+    "build": "npm run build:wasm && npm run build:js",
+    "test:blood": "blood check && blood lint && blood test",
+    "test:js": "node --test test/blood-zstd.test.mjs",
+    "test": "npm run test:blood && npm run build && npm run test:js"
+  },
+  "devDependencies": {
+    "typescript": "^5.8.0"
+  }
+}
