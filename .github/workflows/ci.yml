@@ -9,7 +9,7 @@ jobs:
   test-and-build:
     runs-on: ubuntu-24.04
     env:
-      BLOOD_VERSION: "0.0.25"
+      BLOOD_VERSION: "0.0.28"
     steps:
       - uses: actions/checkout@v4
 

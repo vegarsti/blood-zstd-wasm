@@ -190,20 +190,28 @@ export class BloodZstdRuntime {
     };
   }
 
+  #safeFree(ptr: number, len: number): void {
+    try {
+      this.#exports.blood_free(ptr, len);
+    } catch {
+      // Blood 0.0.27+ retires a wasm32 instance after a trap.
+    }
+  }
+
   /** Releases reusable WASM scratch buffers. */
   dispose(): void {
     if (this.#inPtr !== 0) {
-      this.#exports.blood_free(this.#inPtr, this.#inCap);
+      this.#safeFree(this.#inPtr, this.#inCap);
       this.#inPtr = 0;
       this.#inCap = 0;
     }
     if (this.#dictPtr !== 0) {
-      this.#exports.blood_free(this.#dictPtr, this.#dictCap);
+      this.#safeFree(this.#dictPtr, this.#dictCap);
       this.#dictPtr = 0;
       this.#dictCap = 0;
     }
     if (this.#outPtr !== 0) {
-      this.#exports.blood_free(this.#outPtr, this.#outCap);
+      this.#safeFree(this.#outPtr, this.#outCap);
       this.#outPtr = 0;
       this.#outCap = 0;
     }

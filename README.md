@@ -1,8 +1,8 @@
 # blood-zstd-wasm
 
-A standalone, zero-dependency Zstd compression and decompression WebAssembly codec written in [Blood](https://blood-lang.org/), compiling to a freestanding **176 KB raw (~65 KiB gzipped)** `wasm32-unknown-unknown` module with SIMD128 enabled and **zero host imports**.
+A standalone, zero-dependency Zstd compression and decompression WebAssembly codec written in [Blood](https://blood-lang.org/), compiling to a freestanding **168 KB raw (~62 KiB gzipped)** `wasm32-unknown-unknown` module with SIMD128 enabled and **zero host imports**.
 
-> **Experimental:** [Blood](https://github.com/anomalyco/blood) is early pre-alpha (`v0.0.25`). Expect rough edges and breaking changes.
+> **Experimental:** [Blood](https://github.com/anomalyco/blood) is early pre-alpha (`v0.0.28`). Expect rough edges and breaking changes.
 
 ## Features
 
@@ -52,7 +52,7 @@ await parquetRead({
 
 ## Building & Testing
 
-Requires [Blood](https://blood-lang.org/) (`v0.0.25+`), plus `clang` and `wasm-ld` (`brew install llvm lld` on macOS) for WebAssembly builds:
+Requires [Blood](https://blood-lang.org/) (`v0.0.28+`), plus `clang` and `wasm-ld` (`brew install llvm lld` on macOS) for WebAssembly builds:
 
 ```sh
 # Type-check, lint, and run Blood unit + property tests
